@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/intellign)](https://pypi.org/project/intellign/)
 [![Python](https://img.shields.io/pypi/pyversions/intellign)](https://pypi.org/project/intellign/)
-[![CI](https://github.com/DataBacked-Africa/inteliign-python/actions/workflows/ci.yml/badge.svg)](https://github.com/DataBacked-Africa/inteliign-python/actions/workflows/ci.yml)
+[![CI](https://github.com/DataBacked-Africa/intellign-python/actions/workflows/ci.yml/badge.svg)](https://github.com/DataBacked-Africa/intellign-python/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 Python SDK + MCP server for the [Intellign](https://intellign.ai) optimization
@@ -11,11 +11,11 @@ problems and get solved rosters back. All computation runs server-side; this
 package is a typed HTTP client plus an MCP wrapper.
 
 **Guides:**
-[SDK guide](https://github.com/DataBacked-Africa/inteliign-python/blob/main/SDK.md) ·
-[REST API reference](https://github.com/DataBacked-Africa/inteliign-python/blob/main/API.md) ·
-[MCP server](https://github.com/DataBacked-Africa/inteliign-python/blob/main/MCP.md) ·
-[Deployment](https://github.com/DataBacked-Africa/inteliign-python/blob/main/DEPLOYMENT.md) ·
-[Examples](https://github.com/DataBacked-Africa/inteliign-python/tree/main/examples)
+[SDK guide](https://github.com/DataBacked-Africa/intellign-python/blob/main/SDK.md) ·
+[REST API reference](https://github.com/DataBacked-Africa/intellign-python/blob/main/API.md) ·
+[MCP server](https://github.com/DataBacked-Africa/intellign-python/blob/main/MCP.md) ·
+[Deployment](https://github.com/DataBacked-Africa/intellign-python/blob/main/DEPLOYMENT.md) ·
+[Examples](https://github.com/DataBacked-Africa/intellign-python/tree/main/examples)
 
 ---
 
@@ -93,7 +93,7 @@ async with AsyncClient(api_key="ik_live_...") as client:
 | Webhooks on completion | `client.create_webhook(url)` — HMAC-signed deliveries | `examples/06` |
 | Guided conversational flow | `client.create_session()` / `send_message()` / `export_session()` | `examples/07` |
 | Robust error handling | typed exceptions, idempotency keys, retries | `examples/08` |
-| LLM tool access (MCP) | `intellign-mcp` — stdio + Streamable HTTP | [MCP guide](https://github.com/DataBacked-Africa/inteliign-python/blob/main/MCP.md) |
+| LLM tool access (MCP) | `intellign-mcp` — stdio + Streamable HTTP | [MCP guide](https://github.com/DataBacked-Africa/intellign-python/blob/main/MCP.md) |
 
 ## Objectives & constraints
 
@@ -138,7 +138,7 @@ Every API failure raises a typed subclass of `IntelligError` carrying
 - Rate limits per key/minute by plan: free 30, pro 120, enterprise 600.
 
 Full error taxonomy and endpoint reference:
-[API.md](https://github.com/DataBacked-Africa/inteliign-python/blob/main/API.md).
+[API.md](https://github.com/DataBacked-Africa/intellign-python/blob/main/API.md).
 
 ## Webhooks
 
@@ -167,8 +167,8 @@ Tools: `create_problem`, `solve_problem`, `get_status`, `get_result`,
 `list_templates`, `get_template`. Resources: `intellign://schema/spec`,
 `intellign://capabilities`. Over HTTP each request authenticates with its
 own `Authorization: Bearer ik_...` header.
-Setup + hosting: [MCP.md](https://github.com/DataBacked-Africa/inteliign-python/blob/main/MCP.md)
-and [DEPLOYMENT.md](https://github.com/DataBacked-Africa/inteliign-python/blob/main/DEPLOYMENT.md).
+Setup + hosting: [MCP.md](https://github.com/DataBacked-Africa/intellign-python/blob/main/MCP.md)
+and [DEPLOYMENT.md](https://github.com/DataBacked-Africa/intellign-python/blob/main/DEPLOYMENT.md).
 
 ## Development
 

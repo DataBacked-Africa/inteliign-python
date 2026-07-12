@@ -36,10 +36,10 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://intellign.ai"
-Documentation = "https://github.com/DataBacked-Africa/inteliign-python#readme"
-Repository = "https://github.com/DataBacked-Africa/inteliign-python"
-Issues = "https://github.com/DataBacked-Africa/inteliign-python/issues"
-Changelog = "https://github.com/DataBacked-Africa/inteliign-python/releases"
+Documentation = "https://github.com/DataBacked-Africa/intellign-python#readme"
+Repository = "https://github.com/DataBacked-Africa/intellign-python"
+Issues = "https://github.com/DataBacked-Africa/intellign-python/issues"
+Changelog = "https://github.com/DataBacked-Africa/intellign-python/releases"
 
 [project.optional-dependencies]
 pandas = ["pandas>=2.0"]

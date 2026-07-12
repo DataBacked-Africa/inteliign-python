@@ -4,7 +4,7 @@ name: Publish to PyPI
 # "Publish release"). Uses PyPI Trusted Publishing (OIDC) — no API token
 # secret needed. One-time setup on pypi.org:
 #   Project "intellign" → Settings → Publishing → Add trusted publisher:
-#     owner: DataBacked-Africa, repo: inteliign-python,
+#     owner: DataBacked-Africa, repo: intellign-python,
 #     workflow: publish.yml, environment: pypi
 # For a first-ever release the project may not exist yet — use PyPI's
 # "pending publisher" form with the same values.
