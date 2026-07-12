@@ -1,11 +1,21 @@
 # intellign
 
+[![PyPI](https://img.shields.io/pypi/v/intellign)](https://pypi.org/project/intellign/)
+[![Python](https://img.shields.io/pypi/pyversions/intellign)](https://pypi.org/project/intellign/)
+[![CI](https://github.com/DataBacked-Africa/inteliign-python/actions/workflows/ci.yml/badge.svg)](https://github.com/DataBacked-Africa/inteliign-python/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
 Python SDK + MCP server for the [Intellign](https://intellign.ai) optimization
 platform — describe assignment, scheduling, routing, allocation, or matching
 problems and get solved rosters back. All computation runs server-side; this
 package is a typed HTTP client plus an MCP wrapper.
 
-**Guides:** [SDK.md](SDK.md) · [API.md](API.md) · [MCP.md](MCP.md) · [examples/](examples/)
+**Guides:**
+[SDK guide](https://github.com/DataBacked-Africa/inteliign-python/blob/main/SDK.md) ·
+[REST API reference](https://github.com/DataBacked-Africa/inteliign-python/blob/main/API.md) ·
+[MCP server](https://github.com/DataBacked-Africa/inteliign-python/blob/main/MCP.md) ·
+[Deployment](https://github.com/DataBacked-Africa/inteliign-python/blob/main/DEPLOYMENT.md) ·
+[Examples](https://github.com/DataBacked-Africa/inteliign-python/tree/main/examples)
 
 ---
 
@@ -83,7 +93,7 @@ async with AsyncClient(api_key="ik_live_...") as client:
 | Webhooks on completion | `client.create_webhook(url)` — HMAC-signed deliveries | `examples/06` |
 | Guided conversational flow | `client.create_session()` / `send_message()` / `export_session()` | `examples/07` |
 | Robust error handling | typed exceptions, idempotency keys, retries | `examples/08` |
-| LLM tool access (MCP) | `intellign-mcp` — stdio + Streamable HTTP | [MCP.md](MCP.md) |
+| LLM tool access (MCP) | `intellign-mcp` — stdio + Streamable HTTP | [MCP guide](https://github.com/DataBacked-Africa/inteliign-python/blob/main/MCP.md) |
 
 ## Objectives & constraints
 
@@ -127,7 +137,8 @@ Every API failure raises a typed subclass of `IntelligError` carrying
   retries return the original response instead of duplicating work (24 h window).
 - Rate limits per key/minute by plan: free 30, pro 120, enterprise 600.
 
-Full error taxonomy and endpoint reference: [API.md](API.md).
+Full error taxonomy and endpoint reference:
+[API.md](https://github.com/DataBacked-Africa/inteliign-python/blob/main/API.md).
 
 ## Webhooks
 
@@ -148,15 +159,16 @@ Expose Intellign as tools to Claude or any MCP client:
 
 ```bash
 pip install "intellign[mcp]"
-INTELLIGN_API_KEY=ik_live_... intellign-mcp                          # stdio
-INTELLIGN_API_KEY=ik_live_... intellign-mcp --transport http --port 8001
+INTELLIGN_API_KEY=ik_live_... intellign-mcp                          # stdio (local)
+intellign-mcp --transport http --port 8001 --stateless               # hosted, multi-tenant
 ```
 
 Tools: `create_problem`, `solve_problem`, `get_status`, `get_result`,
 `list_templates`, `get_template`. Resources: `intellign://schema/spec`,
-`intellign://capabilities`. Claude Desktop config:
-`examples/mcp/claude_desktop_config.json`; prompt ideas:
-`examples/mcp/example_prompts.md`. Details: [MCP.md](MCP.md).
+`intellign://capabilities`. Over HTTP each request authenticates with its
+own `Authorization: Bearer ik_...` header.
+Setup + hosting: [MCP.md](https://github.com/DataBacked-Africa/inteliign-python/blob/main/MCP.md)
+and [DEPLOYMENT.md](https://github.com/DataBacked-Africa/inteliign-python/blob/main/DEPLOYMENT.md).
 
 ## Development
 
@@ -174,3 +186,20 @@ INTELLIGN_CONTRACT_API_KEY=ik_... .venv/bin/python -m pytest -m contract -q
 Layout: `src/intellign/` (client, spec models, builders, job/result, errors,
 `mcp/server.py`), `tests/` (unit, respx-mocked), `tests/contract/`
 (env-gated, live server), `examples/` (runnable per capability).
+
+## Releasing
+
+CI (`.github/workflows/ci.yml`) tests every push/PR on Python 3.10–3.12 and
+builds artifacts. Publishing (`publish.yml`) uses PyPI Trusted Publishing:
+
+1. Bump `src/intellign/_version.py`.
+2. Commit, tag `vX.Y.Z`, push the tag.
+3. Create a GitHub Release from the tag → workflow builds, verifies the tag
+   matches the package version, and publishes to PyPI via OIDC (no token
+   secrets). One-time setup: add this repo as a trusted publisher on
+   pypi.org (workflow `publish.yml`, environment `pypi`) and create the
+   `pypi` environment in repo settings.
+
+## License
+
+MIT

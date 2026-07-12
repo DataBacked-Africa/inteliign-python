@@ -5,14 +5,41 @@ build-backend = "hatchling.build"
 [project]
 name = "intellign"
 dynamic = ["version"]
-description = "Python SDK for the Intellign optimization platform"
+description = "Python SDK and MCP server for the Intellign optimization platform — assignment, scheduling, routing, allocation, and matching problems solved via API"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
+authors = [
+    {name = "DataBacked Africa", email = "hello@databackedafrica.com"},
+]
+keywords = [
+    "optimization", "assignment", "scheduling", "routing",
+    "genetic-algorithm", "operations-research", "mcp", "llm-tools",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
 dependencies = [
     "httpx>=0.27",
     "pydantic>=2.7",
 ]
+
+[project.urls]
+Homepage = "https://intellign.ai"
+Documentation = "https://github.com/DataBacked-Africa/inteliign-python#readme"
+Repository = "https://github.com/DataBacked-Africa/inteliign-python"
+Issues = "https://github.com/DataBacked-Africa/inteliign-python/issues"
+Changelog = "https://github.com/DataBacked-Africa/inteliign-python/releases"
 
 [project.optional-dependencies]
 pandas = ["pandas>=2.0"]

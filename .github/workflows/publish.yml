@@ -1,0 +1,53 @@
+name: Publish to PyPI
+
+# Fires when you publish a GitHub Release (create a tag like v0.1.0, then
+# "Publish release"). Uses PyPI Trusted Publishing (OIDC) — no API token
+# secret needed. One-time setup on pypi.org:
+#   Project "intellign" → Settings → Publishing → Add trusted publisher:
+#     owner: DataBacked-Africa, repo: inteliign-python,
+#     workflow: publish.yml, environment: pypi
+# For a first-ever release the project may not exist yet — use PyPI's
+# "pending publisher" form with the same values.
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify tag matches package version
+        run: |
+          pip install hatchling
+          PKG_VERSION=$(python -c "exec(open('src/intellign/_version.py').read()); print(__version__)")
+          TAG="${GITHUB_REF_NAME#v}"
+          if [ "$PKG_VERSION" != "$TAG" ]; then
+            echo "::error::Tag v$TAG != package version $PKG_VERSION (bump src/intellign/_version.py)"
+            exit 1
+          fi
+      - name: Build
+        run: |
+          pip install build
+          python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: build
+    environment: pypi          # create this environment in repo Settings → Environments
+    permissions:
+      id-token: write          # OIDC for trusted publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

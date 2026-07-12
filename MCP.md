@@ -22,8 +22,18 @@ Environment:
 
 | var | required | default |
 |---|---|---|
-| `INTELLIGN_API_KEY` | yes | — |
+| `INTELLIGN_API_KEY` | stdio: yes · http: leave UNSET (see Auth) | — |
 | `INTELLIGN_BASE_URL` | no | `https://api.intellign.ai` |
+
+## Auth
+
+- **stdio** — single-tenant: the env key is used for every call.
+- **Streamable HTTP** — multi-tenant: each request's
+  `Authorization: Bearer ik_...` header is forwarded to the Intellign API,
+  so quota/rate limits/data scoping apply per caller. If no header is
+  present the env key is the fallback — on a public deployment leave
+  `INTELLIGN_API_KEY` unset so anonymous callers fail cleanly instead of
+  riding a shared key. Hosted deployment guide: `DEPLOYMENT.md`.
 
 ## Claude Desktop
 
@@ -79,10 +89,11 @@ One codebase, two transports:
 - **stdio** — spawned per client session; right for desktop installs and
   local agents. State: none (every tool call is an independent API call).
 - **Streamable HTTP** — a single hosted process at `/mcp`; right for
-  claude.ai connectors, shared team deployments, and remote agents. Put it
-  behind TLS in production. The API key is currently the server's own
-  (env var) — per-user keys/OAuth is a roadmap item; until then treat a
-  hosted deployment as a single-tenant integration.
+  shared team deployments and remote agents. Multi-tenant via per-request
+  Bearer headers (see Auth); run with `--stateless` for >1 replica, bind
+  `--host 0.0.0.0` in containers, probe `/health` for liveness. Full
+  production directives: `DEPLOYMENT.md`. OAuth for claude.ai's connector
+  directory is a separate roadmap item.
 
 ## Verifying an install
 
