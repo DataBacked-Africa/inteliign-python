@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "intellign": {
+      "command": "intellign-mcp",
+      "env": {
+        "INTELLIGN_API_KEY": "ik_live_YOUR_KEY_HERE",
+        "INTELLIGN_BASE_URL": "https://api.intellign.ai"
+      }
+    }
+  }
+}
