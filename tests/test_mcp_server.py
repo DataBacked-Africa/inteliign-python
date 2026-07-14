@@ -69,3 +69,12 @@ async def test_mcp_app_registers_tools():
     names = {t.name for t in tools}
     assert {"create_problem", "solve_problem", "get_status", "get_result",
             "list_templates", "get_template"} <= names
+
+
+def test_base_url_normalizes_missing_scheme(monkeypatch):
+    monkeypatch.setenv("INTELLIGN_BASE_URL", "backend.railway.internal:8080")
+    assert srv._base_url() == "http://backend.railway.internal:8080"
+    monkeypatch.setenv("INTELLIGN_BASE_URL", "api.intellign.ai")
+    assert srv._base_url() == "https://api.intellign.ai"
+    monkeypatch.setenv("INTELLIGN_BASE_URL", "https://api.intellign.ai")
+    assert srv._base_url() == "https://api.intellign.ai"

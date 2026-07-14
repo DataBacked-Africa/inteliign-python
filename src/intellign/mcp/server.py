@@ -59,7 +59,13 @@ _client_instance: Optional[AsyncClient] = None
 
 
 def _base_url() -> str:
-    return os.environ.get("INTELLIGN_BASE_URL", "https://api.intellign.ai")
+    url = os.environ.get("INTELLIGN_BASE_URL", "https://api.intellign.ai").strip()
+    # Tolerate scheme-less values (e.g. Railway private hostnames like
+    # "backend.railway.internal:8080") — httpx requires an explicit scheme.
+    if not url.startswith(("http://", "https://")):
+        url = ("http://" if (".internal" in url or url.startswith(("localhost", "127.0.0.1")))
+               else "https://") + url
+    return url
 
 
 def _key_from_ctx(ctx: Optional[Context]) -> Optional[str]:
