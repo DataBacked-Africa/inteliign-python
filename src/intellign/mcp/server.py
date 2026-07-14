@@ -22,6 +22,7 @@ import os
 from typing import Any, Dict, Optional
 
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import ValidationError
 
 from intellign.client import AsyncClient
@@ -29,7 +30,25 @@ from intellign.errors import IntelligError
 from intellign.job import AsyncJob
 from intellign.spec import ProblemSpec
 
-mcp = FastMCP("intellign")
+# The MCP SDK's DNS-rebinding protection only allows localhost Hosts by
+# default, which 421s every request on a public domain. Allow the deployment
+# host(s) via env; localhost stays allowed for probes and local runs.
+_DEFAULT_ALLOWED_HOSTS = "mcp.intellign.ai,mcp.intellign.ai:443,localhost:*,127.0.0.1:*"
+_allowed_hosts = [
+    h.strip() for h in
+    os.environ.get("INTELLIGN_MCP_ALLOWED_HOSTS", _DEFAULT_ALLOWED_HOSTS).split(",")
+    if h.strip()
+]
+
+mcp = FastMCP(
+    "intellign",
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=_allowed_hosts,
+        allowed_origins=[f"https://{h}" for h in _allowed_hosts if "*" not in h]
+        + ["http://localhost:*", "http://127.0.0.1:*"],
+    ),
+)
 
 # One AsyncClient per distinct API key (bounded; keys hashed, never stored raw).
 _clients: Dict[str, AsyncClient] = {}
