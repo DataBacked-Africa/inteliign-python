@@ -186,6 +186,68 @@ async def health(_request):
     return JSONResponse({"status": "ok", "service": "intellign-mcp"})
 
 
+_INDEX_HTML = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intellign MCP Server</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: ui-sans-serif, system-ui, sans-serif; max-width: 720px;
+         margin: 3rem auto; padding: 0 1.25rem; line-height: 1.6; }
+  code, pre { font-family: ui-monospace, monospace; background: rgba(127,127,127,.12);
+              border-radius: 6px; }
+  code { padding: .1em .35em; }
+  pre { padding: .75rem 1rem; overflow-x: auto; }
+  h1 { margin-bottom: .25rem; }
+  .muted { opacity: .7; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; padding: .3rem .6rem .3rem 0; vertical-align: top; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<h1>Intellign MCP Server</h1>
+<p class="muted">Optimization as tools for LLMs — assignment, scheduling, routing,
+allocation, matching. Wraps the <a href="https://intellign.ai">Intellign</a> public API.</p>
+
+<h2>Connect</h2>
+<pre>MCP endpoint (Streamable HTTP):  POST /mcp
+Authorization: Bearer ik_live_...   (your Intellign API key, per request)</pre>
+<p>Claude Code: <code>claude mcp add --transport http intellign {base}/mcp
+--header "Authorization: Bearer ik_..."</code></p>
+
+<h2>Tools</h2>
+<table>
+<tr><td><code>list_templates</code></td><td>named starter problems</td></tr>
+<tr><td><code>get_template</code></td><td>full ProblemSpec to edit</td></tr>
+<tr><td><code>create_problem</code></td><td>register a ProblemSpec v1 &rarr; problem_id</td></tr>
+<tr><td><code>solve_problem</code></td><td>solve (waits by default) &rarr; assignments</td></tr>
+<tr><td><code>get_status</code> / <code>get_result</code></td><td>poll async jobs</td></tr>
+</table>
+
+<h2>Resources</h2>
+<table>
+<tr><td><code>intellign://schema/spec</code></td><td>ProblemSpec JSON schema</td></tr>
+<tr><td><code>intellign://capabilities</code></td><td>objectives, constraint grammar, solvers, limits</td></tr>
+</table>
+
+<h2>More</h2>
+<p><a href="https://github.com/DataBacked-Africa/intellign-python">SDK + docs on GitHub</a>
+ &middot; <code>pip install intellign</code>
+ &middot; <a href="/health">health</a></p>
+</body>
+</html>"""
+
+
+@mcp.custom_route("/", methods=["GET"])
+async def index(_request):
+    """Human-facing landing page: what this is, how to connect, tool list."""
+    from starlette.responses import HTMLResponse
+    return HTMLResponse(_INDEX_HTML)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Intellign MCP server")
     parser.add_argument("--transport", choices=["stdio", "http"], default="stdio")

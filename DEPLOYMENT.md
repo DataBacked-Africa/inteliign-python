@@ -24,7 +24,15 @@ intellign-mcp --transport http --host 0.0.0.0 --port $PORT --stateless
 
 ## 1. Container
 
-`Dockerfile` at repo root:
+**Use the `Dockerfile` at the repo root — not Railpack/Nixpacks with a custom
+`pip install` build command.** Railpack installs into a build-stage
+environment whose script bin dir is not on the runtime PATH, so the service
+dies with `intellign-mcp: command not found`. The Dockerfile installs into
+the image's system Python where `/usr/local/bin/intellign-mcp` is always on
+PATH. (Emergency fallback if you must stay on Railpack: start command
+`python -m intellign.mcp --transport http --host 0.0.0.0 --port $PORT --stateless`.)
+
+Repo `Dockerfile` (already present):
 
 ```dockerfile
 FROM python:3.12-slim
