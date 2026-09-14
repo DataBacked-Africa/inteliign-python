@@ -44,14 +44,20 @@ Changelog = "https://github.com/DataBacked-Africa/intellign-python/releases"
 [project.optional-dependencies]
 pandas = ["pandas>=2.0"]
 ical = ["icalendar>=5.0"]
-mcp = ["mcp>=1.2"]
+# Upper bound deliberate. mcp 2.0 removed `mcp.server.fastmcp`; this
+# server imports `FastMCP` and `Context` from it, calls
+# `mcp.custom_route` and sets `mcp.settings.*`, none of which survive
+# the rename to `MCPServer`. An unbounded `mcp>=1.2` let a fresh
+# install resolve to 2.x and `intellign-mcp` died on import.
+# Lift this together with the v2 migration, not before.
+mcp = ["mcp>=1.2,<2"]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",
     "respx>=0.21",
     "pandas>=2.0",
     "icalendar>=5.0",
-    "mcp>=1.2",
+    "mcp>=1.2,<2",
 ]
 
 [project.scripts]
