@@ -145,7 +145,10 @@ async def solve_problem(problem_id: str, wait: bool = True,
     try:
         result = await job.wait(timeout=timeout_s, poll_interval=2.0)
         return {"job_id": job.id, "assignments": result.assignments,
-                "metrics": result.metrics, "best_fitness": result.best_fitness}
+                "metrics": result.metrics, "best_fitness": result.best_fitness,
+                # Order and timing: a routing solve answers "in what sequence"
+                # and "by when", which `assignments` alone cannot express.
+                "routes": result.routes, "arrivals": result.arrivals}
     except TimeoutError:
         return {"job_id": job.id, "status": "running",
                 "note": f"Not finished within {timeout_s}s — poll get_status."}
@@ -168,7 +171,8 @@ async def get_result(job_id: str, ctx: Context = None) -> Dict[str, Any]:
     try:
         result = await AsyncJob(_client(ctx), job_id).result()
         return {"assignments": result.assignments, "metrics": result.metrics,
-                "best_fitness": result.best_fitness}
+                "best_fitness": result.best_fitness,
+                "routes": result.routes, "arrivals": result.arrivals}
     except Exception as exc:
         return _err(exc)
 

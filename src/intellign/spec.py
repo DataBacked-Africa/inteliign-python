@@ -56,7 +56,15 @@ class SpecSolverParams(BaseModel):
 
 class ProblemSpec(BaseModel):
     spec_version: Literal["1"] = "1"
-    problem_type: Literal["assignment", "scheduling", "routing", "allocation", "matching"]
+    # Mirrors the API's `ProblemSpec`. The compound values describe a request
+    # naming two concerns — "schedule AND route" — which the API accepts and
+    # routes to a solver that answers both halves. Without them here the SDK
+    # rejected a valid spec before it ever reached the server.
+    problem_type: Literal[
+        "assignment", "scheduling", "routing", "allocation", "matching",
+        "assignment_and_routing", "scheduling_and_routing",
+        "assignment_and_scheduling",
+    ]
     name: Optional[str] = None
     description: Optional[str] = None
 

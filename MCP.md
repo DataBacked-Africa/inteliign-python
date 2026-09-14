@@ -58,9 +58,9 @@ the console script (e.g. `~/.venvs/tools/bin/intellign-mcp`).
 | tool | arguments | returns |
 |---|---|---|
 | `create_problem` | `spec: dict` (ProblemSpec v1) | `{problem_id}` or `{error}` with the validation detail |
-| `solve_problem` | `problem_id`, `wait=true`, `timeout_s=60` | with wait: `{job_id, assignments, metrics, best_fitness}`; without: `{job_id}`; on timeout: `{job_id, status: "running", note}` |
+| `solve_problem` | `problem_id`, `wait=true`, `timeout_s=60` | with wait: `{job_id, assignments, metrics, best_fitness, routes, arrivals}`; without: `{job_id}`; on timeout: `{job_id, status: "running", note}` |
 | `get_status` | `job_id` | `{job_id, status, progress}` |
-| `get_result` | `job_id` | `{assignments, metrics, best_fitness}` |
+| `get_result` | `job_id` | `{assignments, metrics, best_fitness, routes, arrivals}` |
 | `list_templates` | — | `{templates: [...]}` |
 | `get_template` | `name` | `{name, title, description, spec}` |
 

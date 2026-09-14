@@ -99,7 +99,9 @@ the original response byte-for-byte; a concurrent duplicate gets 409.
 ```
 
 Rules: `entities`/`targets` take exactly one of `rows` (≤2000) or
-`dataset_id`. `problem_type ∈ assignment|scheduling|routing|allocation|matching`.
+`dataset_id`. `problem_type ∈ assignment|scheduling|routing|allocation|matching` plus the
+compound forms `assignment_and_routing|scheduling_and_routing|assignment_and_scheduling`
+for a request naming two concerns at once ("schedule AND route").
 `quality_mode ∈ fast|balanced|best`. Weights `(0, 100]`. Constraint grammar:
 
 ```

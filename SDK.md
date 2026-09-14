@@ -40,6 +40,8 @@ from intellign import Problem
 
 problem = (
     Problem.assignment(name="Nurse assignment")   # .scheduling() .routing() .allocation() .matching()
+    # Two concerns at once — the solver answers both halves, not the dominant verb:
+    Problem.scheduling_and_routing(name="Tractor week")  # .assignment_and_routing() .assignment_and_scheduling()
     .entities(rows=[...])            # who does the work (or dataset_id="ds_...")
     .targets(rows=[...])             # what receives it
     .maximize("skill_match", weight=70, entity_column="skills", target_column="required_skills")

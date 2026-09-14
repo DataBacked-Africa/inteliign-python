@@ -44,6 +44,29 @@ class Problem:
     def matching(cls, name: Optional[str] = None) -> "Problem":
         return cls("matching", name)
 
+    # ── Compound problems ────────────────────────────────────────────────
+    # A request naming two concerns — "schedule AND route these tractors".
+    # The spec accepts these values, but without a constructor a caller
+    # following the documented `Problem.routing()` pattern had no way to reach
+    # them short of `Problem("scheduling_and_routing")`, which appears nowhere
+    # in the docs. Each maps to a solver that answers both halves rather than
+    # the dominant verb.
+
+    @classmethod
+    def assignment_and_routing(cls, name: Optional[str] = None) -> "Problem":
+        """Assign resources to targets AND sequence each one's stops."""
+        return cls("assignment_and_routing", name)
+
+    @classmethod
+    def scheduling_and_routing(cls, name: Optional[str] = None) -> "Problem":
+        """Schedule within time windows AND sequence each route."""
+        return cls("scheduling_and_routing", name)
+
+    @classmethod
+    def assignment_and_scheduling(cls, name: Optional[str] = None) -> "Problem":
+        """Assign resources to targets AND respect time constraints."""
+        return cls("assignment_and_scheduling", name)
+
     # ── data ──────────────────────────────────────────────────────
     def entities(self, rows: Optional[List[Dict[str, Any]]] = None,
                  dataset_id: Optional[str] = None, id_column: str = "id") -> "Problem":

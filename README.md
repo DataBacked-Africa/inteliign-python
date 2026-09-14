@@ -6,7 +6,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 Python SDK + MCP server for the [Intellign](https://intellign.ai) optimization
-platform — describe assignment, scheduling, routing, allocation, or matching
+platform — describe assignment, scheduling, routing, allocation, matching,
+or a compound of two (schedule *and* route)
 problems and get solved rosters back. All computation runs server-side; this
 package is a typed HTTP client plus an MCP wrapper.
 
@@ -121,7 +122,9 @@ entity.region in ['north', 'east']
 prefer webhooks over polling for production integrations.
 
 `Result`: `.assignments` (list of dicts with `resource_id`/`target_id`/
-`score`/`rationale`), `.metrics`, `.best_fitness`, `.to_dataframe()`,
+`score`/`rationale`), `.metrics`, `.best_fitness`, `.routes` (visit order per
+resource), `.arrivals` (minutes from plan start), `.route_for(id)`,
+`.to_dataframe()`,
 `.export_ical(path)` for scheduling results with start/end timestamps.
 
 ## Errors, retries, idempotency

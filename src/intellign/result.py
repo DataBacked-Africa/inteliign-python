@@ -23,6 +23,30 @@ class Result:
     def best_fitness(self) -> Optional[float]:
         return self.raw.get("best_fitness")
 
+    @property
+    def routes(self) -> Dict[str, List[str]]:
+        """Visit order per resource: {resource_id: [target_id, ...]}.
+
+        `assignments` says WHICH targets a resource serves; this says in what
+        ORDER. Empty for solvers that do not sequence their output — a routing
+        solve populates it, an assignment solve does not.
+        """
+        return self.raw.get("routes") or {}
+
+    @property
+    def arrivals(self) -> Dict[str, float]:
+        """When each target is reached, in minutes from the start of the plan.
+
+        Arrival time follows from visit order, so no column in the input can
+        state it. Empty unless the solve had a time model — that is, unless the
+        data carried booking or service windows.
+        """
+        return self.raw.get("arrivals") or {}
+
+    def route_for(self, resource_id: str) -> List[str]:
+        """One resource's stops, in order. Empty if it was not routed."""
+        return self.routes.get(str(resource_id), [])
+
     def to_dataframe(self):
         try:
             import pandas as pd
