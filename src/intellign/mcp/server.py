@@ -28,6 +28,8 @@ from pydantic import ValidationError
 from intellign.client import AsyncClient
 from intellign.errors import IntelligError
 from intellign.job import AsyncJob
+from intellign.mcp.plans import PlanGateway, plan_summary
+from intellign.mcp.plans import error_out as plan_error
 from intellign.spec import ProblemSpec
 
 # The MCP SDK's DNS-rebinding protection only allows localhost Hosts by
@@ -196,6 +198,128 @@ async def get_template(name: str, ctx: Context = None) -> Dict[str, Any]:
         return _err(exc)
 
 
+# ---- the plan flow (/v1/plans): words in, sample or real data, preview or full solve, the answer ----------------
+def _plan_key(ctx: Optional[Context]) -> str:
+    key = (_key_from_ctx(ctx) if ctx is not None else None) or os.environ.get("INTELLIGN_API_KEY")
+    if not key:
+        raise RuntimeError("No Intellign API key: send 'Authorization: Bearer ik_...' with the request (HTTP) "
+                           "or set INTELLIGN_API_KEY (stdio). The key needs the 'plans' scope.")
+    return key
+
+
+def _assistant(ctx: Optional[Context]) -> str:
+    """The assistant's own name and version from its MCP hello ("claude-ai/0.1.0"), for the key owner's log."""
+    try:
+        info = ctx.session.client_params.clientInfo
+        return f"{info.name}/{info.version}" if info.version else info.name
+    except AttributeError:
+        return ""
+
+
+def _gateway(ctx: Optional[Context], tool: str) -> PlanGateway:
+    return PlanGateway(_base_url(), _plan_key(ctx), client=_assistant(ctx), tool=tool)
+
+
+@mcp.tool()
+async def plan_create(name: str, description: str, ctx: Context = None) -> Dict[str, Any]:
+    """Start a plan from the person's own words: who is assigned (people, vehicles, rooms), to what (shifts,
+    routes, sites) and the rules. Returns what is still missing. Nothing runs until the person says go
+    (pass their words to plan_tell)."""
+    try:
+        async with _gateway(ctx, "plan_create") as g:
+            return plan_summary(await g.create(name, description))
+    except Exception as exc:
+        return plan_error(exc)
+
+
+@mcp.tool()
+async def plan_tell(plan_id: str, words: str, ctx: Context = None) -> Dict[str, Any]:
+    """Pass on what the person said about the plan: answers, a new rule, a correction, or that they want it run
+    ("yes, go ahead"). Use their words, never your own: a plan only runs once they have said go."""
+    try:
+        async with _gateway(ctx, "plan_tell") as g:
+            return plan_summary(await g.tell(plan_id, words))
+    except Exception as exc:
+        return plan_error(exc)
+
+
+@mcp.tool()
+async def plan_get(plan_id: str, ctx: Context = None) -> Dict[str, Any]:
+    """The plan as it stands: the rules read so far, what is missing, whether it is ready to run."""
+    try:
+        async with _gateway(ctx, "plan_get") as g:
+            return plan_summary(await g.get(plan_id))
+    except Exception as exc:
+        return plan_error(exc)
+
+
+@mcp.tool()
+async def plan_sample_data(plan_id: str, ctx: Context = None) -> Dict[str, Any]:
+    """Make sample data that fits the plan, to try it before real data is ready. A plan solved on sample data
+    can be previewed but never approved."""
+    try:
+        async with _gateway(ctx, "plan_sample_data") as g:
+            return plan_summary(await g.sample_data(plan_id))
+    except Exception as exc:
+        return plan_error(exc)
+
+
+@mcp.tool()
+async def plan_solve(plan_id: str, preview: bool = True, wait: bool = True, timeout_s: int = 90,
+                     ctx: Context = None) -> Dict[str, Any]:
+    """Solve the plan. preview=True (default) is free and quick; preview=False is a full run, which counts
+    against the plan's monthly runs. With wait=True, returns the answer when done (or the run_id to check later)."""
+    try:
+        async with _gateway(ctx, "plan_solve") as g:
+            run = await g.start(plan_id, preview=preview)
+            if wait:
+                run = await g.wait(run["id"], timeout_s=max(5, min(timeout_s, 300)))
+            out: Dict[str, Any] = {"run_id": run["id"], "status": run["status"], "kind": run["kind"]}
+            if run["status"] == "succeeded":
+                out["result"] = await g.result(run["id"])
+            elif run["status"] == "failed":
+                out["error"] = run.get("error")
+            else:
+                out["note"] = "Still solving: call plan_result with this run_id."
+            return out
+    except Exception as exc:
+        return plan_error(exc)
+
+
+@mcp.tool()
+async def plan_result(run_id: str, ctx: Context = None) -> Dict[str, Any]:
+    """The answer of a finished run: who goes where, how well each rule is met, what is broken and why."""
+    try:
+        async with _gateway(ctx, "plan_result") as g:
+            run = await g.run(run_id)
+            if run["status"] != "succeeded":
+                return {"run_id": run_id, "status": run["status"], "error": run.get("error")}
+            return {"run_id": run_id, "status": run["status"], "result": await g.result(run_id)}
+    except Exception as exc:
+        return plan_error(exc)
+
+
+@mcp.tool()
+async def plan_templates(ctx: Context = None) -> Dict[str, Any]:
+    """Ready-made plans (shift rosters, delivery routes, ward staffing, ...): the columns each needs and its rules.
+    Start one with plan_from_template, then add data."""
+    try:
+        async with _gateway(ctx, "plan_templates") as g:
+            return {"templates": await g.templates()}
+    except Exception as exc:
+        return plan_error(exc)
+
+
+@mcp.tool()
+async def plan_from_template(template_id: str, name: str, ctx: Context = None) -> Dict[str, Any]:
+    """Start a plan from a template: its rules are already in; add data (or sample data) and solve."""
+    try:
+        async with _gateway(ctx, "plan_from_template") as g:
+            return plan_summary(await g.from_template(template_id, name))
+    except Exception as exc:
+        return plan_error(exc)
+
+
 @mcp.resource("intellign://schema/spec")
 def spec_schema() -> str:
     """JSON schema of ProblemSpec v1 — the format create_problem accepts."""
@@ -248,6 +372,14 @@ Authorization: Bearer ik_live_...   (your Intellign API key, per request)</pre>
 --header "Authorization: Bearer ik_..."</code></p>
 
 <h2>Tools</h2>
+<p>The plan flow (an API key with the <code>plans</code> scope):</p>
+<table>
+<tr><td><code>plan_create</code> / <code>plan_tell</code></td><td>describe the problem in words; pass on answers and "go"</td></tr>
+<tr><td><code>plan_templates</code> / <code>plan_from_template</code></td><td>start from a ready-made plan</td></tr>
+<tr><td><code>plan_sample_data</code></td><td>sample data that fits the plan</td></tr>
+<tr><td><code>plan_solve</code> / <code>plan_result</code></td><td>preview or full solve, and the explained answer</td></tr>
+</table>
+<p>Structured problems (ProblemSpec v1):</p>
 <table>
 <tr><td><code>list_templates</code></td><td>named starter problems</td></tr>
 <tr><td><code>get_template</code></td><td>full ProblemSpec to edit</td></tr>
