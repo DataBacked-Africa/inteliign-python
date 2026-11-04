@@ -78,3 +78,61 @@ def test_base_url_normalizes_missing_scheme(monkeypatch):
     assert srv._base_url() == "https://api.intellign.ai"
     monkeypatch.setenv("INTELLIGN_BASE_URL", "https://api.intellign.ai")
     assert srv._base_url() == "https://api.intellign.ai"
+
+
+# ---------------------------------------------------------------------------------------------------- the HTTP surface
+INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}}
+MCP_ACCEPT = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+
+
+def _client():
+    from starlette.testclient import TestClient
+    srv.mcp._session_manager = None    # FastMCP keeps one session manager, which runs once: a fresh one per test app
+    return TestClient(srv.http_app(), base_url="http://localhost:8001", follow_redirects=False)
+
+
+def test_the_page_at_the_root_is_the_brand_page_with_this_servers_own_address():
+    with _client() as c:
+        r = c.get("/", headers={"x-forwarded-proto": "https", "x-forwarded-host": "mcp.intellign.ai"})
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    page = r.text
+    assert "https://mcp.intellign.ai/mcp" in page and "{base}" not in page
+    assert 'class="mark"' in page and 'fill="currentColor"' in page          # the wordmark, in the page's colour
+    assert 'href="/favicon.ico"' in page and 'href="/apple-touch-icon.png"' in page
+    assert "#5C1427" in page and "Instrument Serif" in page
+
+
+def test_the_brand_icons_are_served():
+    with _client() as c:
+        for path, media in (("/favicon.ico", "image/x-icon"), ("/apple-touch-icon.png", "image/png"),
+                            ("/icon.svg", "image/svg+xml"), ("/icon-512.png", "image/png")):
+            r = c.get(path)
+            assert r.status_code == 200 and r.headers["content-type"].startswith(media) and r.content, path
+
+
+def test_a_browser_on_the_mcp_address_goes_to_the_page_not_a_protocol_error():
+    with _client() as c:
+        for accept in ("text/html,application/xhtml+xml", "*/*", ""):
+            r = c.get("/mcp", headers={"Accept": accept} if accept else {})
+            assert r.status_code == 307 and r.headers["location"] == "/", accept
+
+
+def test_an_mcp_client_still_connects_on_the_mcp_address():
+    with _client() as c:
+        r = c.post("/mcp", headers=MCP_ACCEPT, json=INIT)
+        assert r.status_code == 200, r.text
+        assert "intellign" in r.text                               # the server's own name in the handshake
+        stream = c.get("/mcp", headers={"Accept": "text/event-stream"})
+        assert stream.status_code != 307                            # the client's stream request is never redirected
+
+
+def test_json_only_clients_are_served_when_switched_on(monkeypatch):
+    monkeypatch.setenv("INTELLIGN_MCP_JSON_RESPONSE", "1")
+    monkeypatch.setattr(srv.mcp.settings, "json_response", False)
+    try:
+        with _client() as c:
+            r = c.post("/mcp", headers={"Accept": "application/json", "Content-Type": "application/json"}, json=INIT)
+        assert r.status_code == 200 and r.json()["result"]["serverInfo"]["name"] == "intellign", r.text
+    finally:
+        srv.mcp.settings.json_response = False

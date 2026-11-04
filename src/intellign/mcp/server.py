@@ -339,74 +339,198 @@ async def health(_request):
     return JSONResponse({"status": "ok", "service": "intellign-mcp"})
 
 
-_INDEX_HTML = """<!doctype html>
+_STATIC = os.path.join(os.path.dirname(__file__), "static")
+_ICONS = {  # path -> (file, media type); the brand's icon set (docs/brand/logo/icon/intellign)
+    "/favicon.ico": ("favicon.ico", "image/x-icon"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+    "/icon.svg": ("intellign-icon.svg", "image/svg+xml"),
+    "/icon-192.png": ("intellign-icon-192.png", "image/png"),
+    "/icon-512.png": ("intellign-icon-512.png", "image/png"),
+}
+
+
+def _wordmark() -> str:
+    """The plain wordmark (no icon, no full stop), inline so it takes the page's colour."""
+    try:
+        with open(os.path.join(_STATIC, "intellign-wordmark-maroon.svg"), encoding="utf-8") as f:
+            svg = f.read()
+    except OSError:
+        return "Intellign"
+    return svg.replace('fill="#3E0E1A"', 'fill="currentColor"').replace(
+        "<svg ", '<svg class="mark" ', 1)
+
+
+_TOOLS_PLAN = [
+    ("plan_create / plan_tell", "describe the problem in words; pass on answers and “go”"),
+    ("plan_templates / plan_from_template", "start from a ready-made plan"),
+    ("plan_sample_data", "sample data that fits the plan"),
+    ("plan_solve / plan_result", "a preview or a full solve, and the explained answer"),
+]
+_TOOLS_SPEC = [
+    ("list_templates / get_template", "named starter problems, as a ProblemSpec to edit"),
+    ("create_problem", "register a ProblemSpec v1 and get its problem_id"),
+    ("solve_problem", "solve it (waits by default) and get the assignments"),
+    ("get_status / get_result", "follow a job that runs in the background"),
+]
+_RESOURCES = [
+    ("intellign://schema/spec", "the ProblemSpec JSON schema"),
+    ("intellign://capabilities", "objectives, constraint grammar, solvers, limits"),
+]
+
+_PAGE = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Intellign MCP Server</title>
+<title>Intellign MCP server</title>
+<meta name="description" content="Intellign as tools for AI assistants: plans, schedules, routes and allocations, proven.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#5C1427">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter+Tight:wght@400;600&family=JetBrains+Mono:wght@500&display=swap">
 <style>
-  :root { color-scheme: light dark; }
-  body { font-family: ui-sans-serif, system-ui, sans-serif; max-width: 720px;
-         margin: 3rem auto; padding: 0 1.25rem; line-height: 1.6; }
-  code, pre { font-family: ui-monospace, monospace; background: rgba(127,127,127,.12);
-              border-radius: 6px; }
-  code { padding: .1em .35em; }
-  pre { padding: .75rem 1rem; overflow-x: auto; }
-  h1 { margin-bottom: .25rem; }
-  .muted { opacity: .7; }
-  table { border-collapse: collapse; width: 100%; }
-  td, th { text-align: left; padding: .3rem .6rem .3rem 0; vertical-align: top; }
-  a { color: inherit; }
+  :root {{ --maroon: #5C1427; --deep: #3E0E1A; --rich: #731931; --bone: #F4EFE7; --bone-deep: #E8E0D2; --ink: #14110F;
+          --bg: var(--bone); --fg: var(--ink); --line: #D9CFBF; --card: #FFFFFF; --accent: var(--maroon); --mark: var(--deep); }}
+  @media (prefers-color-scheme: dark) {{
+    :root {{ --bg: var(--deep); --fg: var(--bone); --line: #5A2633; --card: #2E0A14; --accent: var(--bone); --mark: var(--bone); }}
+  }}
+  * {{ box-sizing: border-box; border-radius: 0; }}
+  body {{ margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.6 "Inter Tight", system-ui, sans-serif; }}
+  main {{ max-width: 760px; margin: 0 auto; padding: 56px 24px 72px; }}
+  .mark {{ width: 132px; height: auto; color: var(--mark); display: block; margin-bottom: 40px; }}
+  .label {{ font: 500 12px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase;
+           color: var(--accent); margin: 44px 0 14px; }}
+  h1 {{ font: 400 52px/1.05 "Instrument Serif", Georgia, serif; letter-spacing: -.01em; margin: 0 0 16px; }}
+  .lede {{ font-size: 18px; max-width: 600px; opacity: .85; margin: 0; }}
+  .card {{ background: var(--card); border: 1px solid var(--line); padding: 18px 20px; margin: 10px 0; }}
+  .card b {{ font-weight: 600; }}
+  code, pre {{ font: 500 13.5px/1.55 "JetBrains Mono", ui-monospace, monospace; }}
+  pre {{ margin: 8px 0 0; white-space: pre-wrap; word-break: break-all; }}
+  .endpoint {{ font: 500 15px/1.4 "JetBrains Mono", ui-monospace, monospace; color: var(--accent); }}
+  table {{ width: 100%; border-collapse: collapse; }}
+  td {{ padding: 10px 12px 10px 0; border-top: 1px solid var(--line); vertical-align: top; font-size: 15px; }}
+  td:first-child {{ width: 42%; }}
+  td code {{ font-size: 13px; }}
+  a {{ color: var(--accent); text-underline-offset: 3px; }}
+  footer {{ margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; opacity: .8; }}
+  @media (max-width: 560px) {{ h1 {{ font-size: 40px; }} td:first-child {{ width: auto; }} td {{ display: block; padding: 8px 0 0; border: 0; }}
+                               tr {{ display: block; border-top: 1px solid var(--line); padding-bottom: 8px; }} }}
 </style>
 </head>
 <body>
-<h1>Intellign MCP Server</h1>
-<p class="muted">Optimization as tools for LLMs — assignment, scheduling, routing,
-allocation, matching. Wraps the <a href="https://intellign.ai">Intellign</a> public API.</p>
+<main>
+{wordmark}
+<h1>The MCP server</h1>
+<p class="lede">Intellign as tools for Claude and any MCP client: describe a plan in plain words, give it data, and get the
+best plan, proven, with every rule kept or explained.</p>
 
-<h2>Connect</h2>
-<pre>MCP endpoint (Streamable HTTP):  POST /mcp
-Authorization: Bearer ik_live_...   (your Intellign API key, per request)</pre>
-<p>Claude Code: <code>claude mcp add --transport http intellign {base}/mcp
---header "Authorization: Bearer ik_..."</code></p>
+<p class="label">Connect</p>
+<div class="card">
+  <span class="endpoint">{base}/mcp</span>
+  <p style="margin:8px 0 0">Streamable HTTP. Send your Intellign API key on every request:
+  <code>Authorization: Bearer ik_live_…</code> (create one in Settings, API keys).</p>
+</div>
+<div class="card"><b>Claude Code</b>
+<pre>claude mcp add --transport http intellign {base}/mcp \\
+  --header "Authorization: Bearer ik_live_…"</pre></div>
+<div class="card"><b>Claude (desktop and web)</b>
+<p style="margin:8px 0 0">Settings, Connectors, Add custom connector: the URL <code>{base}/mcp</code>, with your API key
+as the bearer token.</p></div>
+<div class="card"><b>Any other MCP client</b>
+<pre>{{
+  "mcpServers": {{
+    "intellign": {{
+      "url": "{base}/mcp",
+      "headers": {{ "Authorization": "Bearer ik_live_…" }}
+    }}
+  }}
+}}</pre></div>
 
-<h2>Tools</h2>
-<p>The plan flow (an API key with the <code>plans</code> scope):</p>
-<table>
-<tr><td><code>plan_create</code> / <code>plan_tell</code></td><td>describe the problem in words; pass on answers and "go"</td></tr>
-<tr><td><code>plan_templates</code> / <code>plan_from_template</code></td><td>start from a ready-made plan</td></tr>
-<tr><td><code>plan_sample_data</code></td><td>sample data that fits the plan</td></tr>
-<tr><td><code>plan_solve</code> / <code>plan_result</code></td><td>preview or full solve, and the explained answer</td></tr>
-</table>
-<p>Structured problems (ProblemSpec v1):</p>
-<table>
-<tr><td><code>list_templates</code></td><td>named starter problems</td></tr>
-<tr><td><code>get_template</code></td><td>full ProblemSpec to edit</td></tr>
-<tr><td><code>create_problem</code></td><td>register a ProblemSpec v1 &rarr; problem_id</td></tr>
-<tr><td><code>solve_problem</code></td><td>solve (waits by default) &rarr; assignments</td></tr>
-<tr><td><code>get_status</code> / <code>get_result</code></td><td>poll async jobs</td></tr>
-</table>
+<p class="label">Tools: the plan flow</p>
+<p style="margin:0 0 6px;opacity:.8;font-size:15px">An API key with the <code>plans</code> scope.</p>
+<table>{plan_rows}</table>
 
-<h2>Resources</h2>
-<table>
-<tr><td><code>intellign://schema/spec</code></td><td>ProblemSpec JSON schema</td></tr>
-<tr><td><code>intellign://capabilities</code></td><td>objectives, constraint grammar, solvers, limits</td></tr>
-</table>
+<p class="label">Tools: structured problems</p>
+<table>{spec_rows}</table>
 
-<h2>More</h2>
-<p><a href="https://github.com/DataBacked-Africa/intellign-python">SDK + docs on GitHub</a>
- &middot; <code>pip install intellign</code>
- &middot; <a href="/health">health</a></p>
+<p class="label">Resources</p>
+<table>{resource_rows}</table>
+
+<footer><a href="https://intellign.ai">intellign.ai</a> &nbsp;·&nbsp; <code>pip install intellign</code> &nbsp;·&nbsp;
+<a href="https://github.com/DataBacked-Africa/intellign-python">SDK and docs</a> &nbsp;·&nbsp; <a href="/health">health</a></footer>
+</main>
 </body>
 </html>"""
 
 
+def _rows(items) -> str:
+    from html import escape
+    return "".join(f"<tr><td><code>{escape(a)}</code></td><td>{escape(b)}</td></tr>" for a, b in items)
+
+
+def landing_page(base: str) -> str:
+    """The page at /: what this is and how to connect, with this server's own address filled in."""
+    from html import escape
+    return _PAGE.format(wordmark=_wordmark(), base=escape(base.rstrip("/")), plan_rows=_rows(_TOOLS_PLAN),
+                        spec_rows=_rows(_TOOLS_SPEC), resource_rows=_rows(_RESOURCES))
+
+
+def _public_base(request) -> str:
+    """The address people use: the proxy's scheme and host when there is one (Railway, Cloudflare)."""
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host.split(',')[0].strip()}"
+
+
 @mcp.custom_route("/", methods=["GET"])
-async def index(_request):
+async def index(request):
     """Human-facing landing page: what this is, how to connect, tool list."""
     from starlette.responses import HTMLResponse
-    return HTMLResponse(_INDEX_HTML)
+    return HTMLResponse(landing_page(_public_base(request)))
+
+
+def _icon_route(path: str, filename: str, media: str) -> None:
+    async def serve(_request):
+        from starlette.responses import FileResponse, Response
+        full = os.path.join(_STATIC, filename)
+        if not os.path.exists(full):
+            return Response(status_code=404)
+        return FileResponse(full, media_type=media, headers={"Cache-Control": "public, max-age=86400"})
+    mcp.custom_route(path, methods=["GET"])(serve)
+
+
+for _path, (_file, _media) in _ICONS.items():
+    _icon_route(_path, _file, _media)
+
+
+class BrowserToLanding:
+    """`/mcp` is for MCP clients: they POST, or GET asking for an event stream, and reach it untouched. A person who
+    opens /mcp in a browser (or a link preview, or a plain uptime check) is sent to the page at / instead of seeing a
+    raw protocol error."""
+
+    def __init__(self, app, path: str = "/mcp"):
+        self.app, self.path = app, path.rstrip("/") or "/mcp"
+
+    async def __call__(self, scope, receive, send):
+        if (scope.get("type") == "http" and scope.get("method") in ("GET", "HEAD")
+                and scope.get("path", "").rstrip("/") == self.path):
+            accept = dict(scope.get("headers") or []).get(b"accept", b"").decode("latin-1").lower()
+            if "text/event-stream" not in accept:
+                from starlette.responses import RedirectResponse
+                await RedirectResponse("/", status_code=307)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+def http_app():
+    """The ASGI app for the HTTP transport: the MCP endpoint at /mcp, the page and icons at /.
+    INTELLIGN_MCP_JSON_RESPONSE=1 answers each request with plain JSON, for clients that never accept event streams."""
+    if os.environ.get("INTELLIGN_MCP_JSON_RESPONSE", "").strip() == "1":
+        mcp.settings.json_response = True
+    return BrowserToLanding(mcp.streamable_http_app(), mcp.settings.streamable_http_path)
 
 
 def main() -> None:
@@ -423,7 +547,8 @@ def main() -> None:
         mcp.settings.port = args.port
         if args.stateless:
             mcp.settings.stateless_http = True
-        mcp.run(transport="streamable-http")
+        import uvicorn
+        uvicorn.run(http_app(), host=args.host, port=args.port, proxy_headers=True, forwarded_allow_ips="*")
     else:
         mcp.run(transport="stdio")
 
