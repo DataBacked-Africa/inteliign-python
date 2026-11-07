@@ -34,6 +34,23 @@ Environment:
   present the env key is the fallback — on a public deployment leave
   `INTELLIGN_API_KEY` unset so anonymous callers fail cleanly instead of
   riding a shared key. Hosted deployment guide: `DEPLOYMENT.md`.
+- **Sign-in for Claude web and desktop** (`intellign/mcp/oauth.py`) — custom
+  connectors cannot send headers, so the HTTP server also speaks the MCP
+  authorization flow (OAuth 2.1, dynamic registration, PKCE). A request with
+  no key gets `401` pointing at `/.well-known/oauth-protected-resource/mcp`;
+  Claude registers, opens `/connect`, the person pastes an API key once (it is
+  checked against the API), and Claude receives sealed tokens (7-day access,
+  1-year refresh) that carry the key. Nothing is stored but in-memory client
+  registrations; a client lost in a restart is recognised again by its Claude
+  callback. `Bearer ik_...` still works directly.
+  Env: `INTELLIGN_MCP_SECRET` (set it and keep it — tokens are sealed with
+  it; unset means everyone reconnects after a restart),
+  `INTELLIGN_MCP_PUBLIC_URL` (default `https://mcp.intellign.ai`),
+  `INTELLIGN_MCP_OAUTH=0` to turn sign-in off,
+  `INTELLIGN_MCP_OAUTH_CALLBACKS` (extra allowed callbacks, comma-separated),
+  `INTELLIGN_MCP_LOG_LEVEL` (default `WARNING`; the library logs every request
+  at INFO, which Railway shows as errors). A `400` on `/mcp` is now logged
+  with its reason.
 
 ## Claude Desktop
 

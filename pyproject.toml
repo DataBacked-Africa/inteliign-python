@@ -50,14 +50,14 @@ ical = ["icalendar>=5.0"]
 # the rename to `MCPServer`. An unbounded `mcp>=1.2` let a fresh
 # install resolve to 2.x and `intellign-mcp` died on import.
 # Lift this together with the v2 migration, not before.
-mcp = ["mcp>=1.2,<2"]
+mcp = ["mcp>=1.2,<2", "cryptography>=42"]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",
     "respx>=0.21",
     "pandas>=2.0",
     "icalendar>=5.0",
-    "mcp>=1.2,<2",
+    "mcp>=1.2,<2", "cryptography>=42",
 ]
 
 [project.scripts]

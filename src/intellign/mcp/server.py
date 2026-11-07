@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import logging
 import os
 from typing import Any, Dict, Optional
 
@@ -59,6 +60,9 @@ _MAX_CLIENTS = 256
 # Kept for tests / backwards compatibility with the env-only mode.
 _client_instance: Optional[AsyncClient] = None
 
+# OAuth for clients that cannot send headers (see oauth.py); set up by http_app().
+_bridge = None
+
 
 def _base_url() -> str:
     url = os.environ.get("INTELLIGN_BASE_URL", "https://api.intellign.ai").strip()
@@ -77,13 +81,15 @@ def _key_from_ctx(ctx: Optional[Context]) -> Optional[str]:
         auth = request.headers.get("authorization") or ""
         scheme, _, token = auth.partition(" ")
         if scheme.lower() == "bearer" and token:
-            return token.strip()
+            token = token.strip()
+            # A token from the sign-in page (Claude web and desktop) carries the API key inside it.
+            return _bridge.api_key_for(token) if _bridge is not None else token
     except AttributeError:
         pass  # stdio transport or no request in scope
     return None
 
 
-def _client(ctx: Optional[Context] = None) -> AsyncClient:
+def _client(ctx: Optional[Context] = None, tool: str = "") -> AsyncClient:
     global _client_instance
     api_key = None
     if ctx is not None:
@@ -97,15 +103,31 @@ def _client(ctx: Optional[Context] = None) -> AsyncClient:
         )
 
     digest = hashlib.sha256(api_key.encode()).hexdigest()
-    cached = _clients.get(digest)
-    if cached is not None:
-        return cached
-    if len(_clients) >= _MAX_CLIENTS:
-        _clients.clear()  # simplest bound; clients are cheap to rebuild
-    client = AsyncClient(api_key=api_key, base_url=_base_url())
-    _clients[digest] = client
-    _client_instance = client
+    client = _clients.get(digest)
+    if client is None:
+        if len(_clients) >= _MAX_CLIENTS:
+            _clients.clear()  # simplest bound; clients are cheap to rebuild
+        client = AsyncClient(api_key=api_key, base_url=_base_url())
+        _clients[digest] = client
+        _client_instance = client
+    _label(client, ctx, tool)
     return client
+
+
+def _label(client: AsyncClient, ctx: Optional[Context], tool: str) -> None:
+    """Mark the calls as the MCP server's, with the assistant's name and the tool, so the key owner sees in the
+    workspace (Settings, Assistants; a plan's activity) what the assistant did. Best effort: the client is shared
+    per key, so two assistants on one key at the same instant may swap labels."""
+    http = getattr(client, "_http", None)
+    if http is None:
+        return
+    http.headers["X-Intellign-Channel"] = "mcp"
+    assistant = _assistant(ctx) if ctx is not None else ""
+    for header, value in (("X-Intellign-Client", assistant), ("X-Intellign-Tool", tool)):
+        if value:
+            http.headers[header] = value[:80]
+        else:
+            http.headers.pop(header, None)
 
 
 def _err(exc: Exception) -> Dict[str, Any]:
@@ -126,7 +148,7 @@ async def create_problem(spec: dict, ctx: Context = None) -> Dict[str, Any]:
     except ValidationError as exc:
         return {"error": f"Invalid spec: {exc}"}
     try:
-        problem_id = await _client(ctx).create_problem(validated)
+        problem_id = await _client(ctx, "create_problem").create_problem(validated)
         return {"problem_id": problem_id}
     except Exception as exc:
         return _err(exc)
@@ -139,7 +161,7 @@ async def solve_problem(problem_id: str, wait: bool = True,
     timeout_s and returns the solution; otherwise returns a job_id to poll
     via get_status / get_result."""
     try:
-        job = await _client(ctx).solve_problem(problem_id)
+        job = await _client(ctx, "solve_problem").solve_problem(problem_id)
     except Exception as exc:
         return _err(exc)
     if not wait:
@@ -162,7 +184,7 @@ async def solve_problem(problem_id: str, wait: bool = True,
 async def get_status(job_id: str, ctx: Context = None) -> Dict[str, Any]:
     """Check progress of a solve job."""
     try:
-        return (await _client(ctx)._request("GET", f"/jobs/{job_id}")).json()
+        return (await _client(ctx, "get_status")._request("GET", f"/jobs/{job_id}")).json()
     except Exception as exc:
         return _err(exc)
 
@@ -171,7 +193,7 @@ async def get_status(job_id: str, ctx: Context = None) -> Dict[str, Any]:
 async def get_result(job_id: str, ctx: Context = None) -> Dict[str, Any]:
     """Fetch the solution of a completed job."""
     try:
-        result = await AsyncJob(_client(ctx), job_id).result()
+        result = await AsyncJob(_client(ctx, "get_result"), job_id).result()
         return {"assignments": result.assignments, "metrics": result.metrics,
                 "best_fitness": result.best_fitness,
                 "routes": result.routes, "arrivals": result.arrivals}
@@ -183,7 +205,7 @@ async def get_result(job_id: str, ctx: Context = None) -> Dict[str, Any]:
 async def list_templates(ctx: Context = None) -> Dict[str, Any]:
     """List named starter problem templates."""
     try:
-        return {"templates": await _client(ctx).templates()}
+        return {"templates": await _client(ctx, "list_templates").templates()}
     except Exception as exc:
         return _err(exc)
 
@@ -193,7 +215,7 @@ async def get_template(name: str, ctx: Context = None) -> Dict[str, Any]:
     """Fetch a full starter ProblemSpec by template name — edit its rows and
     columns to match your data, then pass it to create_problem."""
     try:
-        return await _client(ctx).template(name)
+        return await _client(ctx, "get_template").template(name)
     except Exception as exc:
         return _err(exc)
 
@@ -437,8 +459,8 @@ best plan, proven, with every rule kept or explained.</p>
 <pre>claude mcp add --transport http intellign {base}/mcp \\
   --header "Authorization: Bearer ik_live_…"</pre></div>
 <div class="card"><b>Claude (desktop and web)</b>
-<p style="margin:8px 0 0">Settings, Connectors, Add custom connector: the URL <code>{base}/mcp</code>, with your API key
-as the bearer token.</p></div>
+<p style="margin:8px 0 0">Settings, Connectors, Add custom connector, with the URL <code>{base}/mcp</code>. Choose
+Connect: a page opens where you paste your API key once, then you are sent back to Claude.</p></div>
 <div class="card"><b>Any other MCP client</b>
 <pre>{{
   "mcpServers": {{
@@ -522,15 +544,114 @@ class BrowserToLanding:
                 from starlette.responses import RedirectResponse
                 await RedirectResponse("/", status_code=307)(scope, receive, send)
                 return
+        if scope.get("type") == "http" and scope.get("path", "").rstrip("/") == self.path:
+            send = _log_bad_requests(scope, send)
         await self.app(scope, receive, send)
+
+
+def _log_bad_requests(scope, send):
+    """Wrap `send` so a 400 from the MCP endpoint is logged with its reason (the library answers 400 for an
+    unsupported protocol version, a missing session id or unparseable JSON, and logs none of them)."""
+    state = {"status": 0, "body": b""}
+
+    async def wrapped(message):
+        if message["type"] == "http.response.start":
+            state["status"] = message.get("status", 0)
+        elif message["type"] == "http.response.body" and state["status"] == 400 and len(state["body"]) < 600:
+            state["body"] += message.get("body", b"")
+            if not message.get("more_body"):
+                headers = dict(scope.get("headers") or [])
+                logging.getLogger("intellign.mcp").warning(
+                    "400 on %s %s (protocol %s, accept %s): %s", scope.get("method"), scope.get("path"),
+                    headers.get(b"mcp-protocol-version", b"-").decode("latin-1"),
+                    headers.get(b"accept", b"-").decode("latin-1")[:80],
+                    state["body"][:300].decode("utf-8", "replace"))
+        await send(message)
+    return wrapped
+
+
+async def _check_key(api_key: str) -> Optional[str]:
+    """Is this API key accepted by Intellign? A message for the person when it is not."""
+    from intellign.errors import AuthenticationError
+    client = AsyncClient(api_key=api_key, base_url=_base_url())
+    try:
+        await client.capabilities()
+    except AuthenticationError:
+        return "Intellign did not accept that key. Check it was copied whole and has not been revoked."
+    except Exception as exc:  # noqa: BLE001 -- the API is unreachable: let the person through, the first tool call will say
+        logging.getLogger(__name__).warning("Could not check an API key on connect: %s", exc)
+    finally:
+        await client.aclose()
+    return None
+
+
+@mcp.custom_route("/connect", methods=["GET", "POST"])
+async def connect(request):
+    """The sign-in step of OAuth: paste an API key, go back to the assistant."""
+    from starlette.responses import HTMLResponse, RedirectResponse
+    if _bridge is None:
+        return HTMLResponse("Sign-in is not enabled on this server.", status_code=404)
+    headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"}
+    if request.method == "GET":
+        html = _bridge.page(request.query_params.get("req", ""))
+        if html is None:
+            return HTMLResponse("This sign-in link has expired. Start connecting again from your assistant.",
+                                status_code=400, headers=headers)
+        return HTMLResponse(html, headers=headers)
+    form = await request.form()
+    req, key = str(form.get("req", "")), str(form.get("api_key", ""))
+    target, problem = await _bridge.complete(req, key)
+    if target:
+        return RedirectResponse(target, status_code=302, headers=headers)
+    html = _bridge.page(req, problem)
+    if html is None:
+        return HTMLResponse(problem, status_code=400, headers=headers)
+    return HTMLResponse(html, status_code=400, headers=headers)
+
+
+def enable_oauth(base_url: Optional[str] = None, secret: Optional[str] = None) -> None:
+    """Turn on the MCP authorization flow: /mcp then answers 401 with a pointer to the sign-in, as Claude (web and
+    desktop) expects, and still accepts `Authorization: Bearer ik_...` directly."""
+    global _bridge
+    from mcp.server.auth.provider import ProviderTokenVerifier
+    from mcp.server.auth.settings import (
+        AuthSettings,
+        ClientRegistrationOptions,
+        RevocationOptions,
+    )
+
+    from intellign.mcp.oauth import KeyBridge, public_url
+    base = (base_url or public_url()).rstrip("/")
+    extra = tuple(u.strip() for u in os.environ.get("INTELLIGN_MCP_OAUTH_CALLBACKS", "").split(",") if u.strip())
+    _bridge = KeyBridge(base, secret if secret is not None else os.environ.get("INTELLIGN_MCP_SECRET"),
+                        check_key=_check_key, extra_callbacks=extra)
+    mcp.settings.auth = AuthSettings(
+        issuer_url=base, resource_server_url=f"{base}{mcp.settings.streamable_http_path}",
+        service_documentation_url=base,
+        client_registration_options=ClientRegistrationOptions(enabled=True),
+        revocation_options=RevocationOptions(enabled=True), validate_token_resource=False)
+    mcp._auth_server_provider = _bridge
+    mcp._token_verifier = ProviderTokenVerifier(_bridge)
 
 
 def http_app():
     """The ASGI app for the HTTP transport: the MCP endpoint at /mcp, the page and icons at /.
-    INTELLIGN_MCP_JSON_RESPONSE=1 answers each request with plain JSON, for clients that never accept event streams."""
+    INTELLIGN_MCP_JSON_RESPONSE=1 answers each request with plain JSON, for clients that never accept event streams.
+    INTELLIGN_MCP_OAUTH=0 turns off the sign-in flow (then only clients that send a bearer API key can use tools)."""
     if os.environ.get("INTELLIGN_MCP_JSON_RESPONSE", "").strip() == "1":
         mcp.settings.json_response = True
+    if os.environ.get("INTELLIGN_MCP_OAUTH", "1").strip() != "0" and _bridge is None:
+        enable_oauth()
     return BrowserToLanding(mcp.streamable_http_app(), mcp.settings.streamable_http_path)
+
+
+def _quiet_protocol_logs() -> None:
+    """The MCP library logs every request at INFO ("Processing request of type ...", "Terminating session: None" in
+    stateless mode). On stderr those read as errors in Railway. Keep warnings and errors; INTELLIGN_MCP_LOG_LEVEL=DEBUG
+    or INFO brings the chatter back."""
+    level = os.environ.get("INTELLIGN_MCP_LOG_LEVEL", "WARNING").upper()
+    for name in ("mcp.server.streamable_http", "mcp.server.streamable_http_manager", "mcp.server.lowlevel.server"):
+        logging.getLogger(name).setLevel(level)
 
 
 def main() -> None:
@@ -547,6 +668,7 @@ def main() -> None:
         mcp.settings.port = args.port
         if args.stateless:
             mcp.settings.stateless_http = True
+        _quiet_protocol_logs()
         import uvicorn
         uvicorn.run(http_app(), host=args.host, port=args.port, proxy_headers=True, forwarded_allow_ips="*")
     else:
